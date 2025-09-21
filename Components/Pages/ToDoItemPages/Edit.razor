@@ -1,0 +1,124 @@
+﻿@page "/todoitems/edit"
+@using BlazorAppTOdo.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<BlazorAppTOdo.Data.MyAppDbContext> DbFactory
+@inject NavigationManager NavigationManager
+@rendermode InteractiveServer
+
+<PageTitle>Edit</PageTitle>
+
+<h1>Edit</h1>
+
+<h2>ToDoItem</h2>
+<hr />
+@if (ToDoItem is null)
+{
+    <p><em>Loading...</em></p>
+}
+else
+{
+    <div class="row">
+        <div class="col-md-4">
+            <EditForm method="post" Model="ToDoItem" OnValidSubmit="UpdateToDoItem" FormName="edit" Enhance>
+                <DataAnnotationsValidator />
+                <ValidationSummary role="alert" />
+                <input type="hidden" name="ToDoItem.Id" value="@ToDoItem.Id" />
+
+                <div class="mb-3">
+                    <label for="title" class="form-label">Title:</label>
+                    <InputText id="title" @bind-Value="ToDoItem.Title" class="form-control" />
+                    <ValidationMessage For="() => ToDoItem.Title" class="text-danger" />
+                </div>
+
+                <div class="mb-3">
+                    <label>
+                        <input type="checkbox" @bind="ToDoItem.IsCompleted" />
+                        Completed
+                    </label>
+                    <ValidationMessage For="() => ToDoItem.IsCompleted" class="text-danger" />
+                </div>
+
+                <h3>Subtasks</h3>
+                <div>
+                    <button type="button" @onclick="AddSubTask" class="btn btn-secondary">Add Subtask</button>
+                </div>
+
+                <div>
+                    @foreach (var subTask in ToDoItem.SubTasks)
+                    {
+                        <div class="mb-3">
+                            <InputText @bind-Value="subTask.Title" class="form-control" placeholder="Subtask title" />
+                            <label>
+                                <input type="checkbox" @bind="subTask.IsCompleted" />
+                                Completed
+                            </label>
+                        </div>
+                    }
+                </div>
+
+                <button type="submit" class="btn btn-primary">Save</button>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<div>
+    <a href="/todoitems">Back to List</a>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    private Guid Id { get; set; }
+
+    [SupplyParameterFromForm]
+    private ToDoItem? ToDoItem { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var context = DbFactory.CreateDbContext();
+        ToDoItem ??= await context.ToDoItems.Include(t => t.SubTasks)
+                                           .FirstOrDefaultAsync(m => m.Id == Id);
+
+        if (ToDoItem is null)
+        {
+            NavigationManager.NavigateTo("notfound");
+        }
+    }
+
+    private void AddSubTask()
+    {
+        ToDoItem?.SubTasks.Add(new ToDoItem { IsCompleted = false });
+    }
+
+    private async Task UpdateToDoItem()
+    {
+        using var context = DbFactory.CreateDbContext();
+
+        var existingItem = await context.ToDoItems.Include(t => t.SubTasks)
+                                                  .FirstOrDefaultAsync(m => m.Id == ToDoItem!.Id);
+        if (existingItem is not null)
+        {
+            existingItem.Title = ToDoItem!.Title;
+            existingItem.IsCompleted = ToDoItem.IsCompleted;
+
+            foreach (var subTask in existingItem.SubTasks)
+            {
+                var updatedSubTask = ToDoItem.SubTasks.FirstOrDefault(st => st.Id == subTask.Id);
+                if (updatedSubTask is not null)
+                {
+                    subTask.Title = updatedSubTask.Title;
+                    subTask.IsCompleted = updatedSubTask.IsCompleted;
+                }
+            }
+        }
+
+        await context.SaveChangesAsync();
+        NavigationManager.NavigateTo("/todoitems");
+    }
+
+    private bool ToDoItemExists(Guid id)
+    {
+        using var context = DbFactory.CreateDbContext();
+        return context.ToDoItems.Any(e => e.Id == id);
+    }
+}

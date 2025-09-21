@@ -1,0 +1,84 @@
+﻿@page "/todoitems/create"
+@using Microsoft.EntityFrameworkCore
+@using BlazorAppTOdo.Data
+@rendermode InteractiveServer
+@inject IDbContextFactory<BlazorAppTOdo.Data.MyAppDbContext> DbFactory
+@inject NavigationManager NavigationManager
+
+<PageTitle>Create</PageTitle>
+
+<h1>Create</h1>
+
+<h2>ToDoItem</h2>
+<hr />
+<div class="row">
+    <div class="col-md-4">
+        <EditForm method="post" Model="ToDoItem" OnValidSubmit="AddToDoItem" FormName="create" Enhance>
+            <DataAnnotationsValidator />
+            <ValidationSummary class="text-danger" role="alert" />
+
+            <div class="mb-3">
+                <label for="title" class="form-label">Title:</label>
+                <InputText id="title" @bind-Value="ToDoItem.Title" class="form-control" />
+                <ValidationMessage For="() => ToDoItem.Title" class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label>
+                    <input type="checkbox" @bind="ToDoItem.IsCompleted" />
+                    Completed
+                </label>
+                <ValidationMessage For="() => ToDoItem.IsCompleted" class="text-danger" />
+            </div>
+
+            <h3>Subtasks</h3>
+            <div>
+                <button type="button" @onclick="AddSubTask" class="btn btn-secondary">Add Subtask</button>
+            </div>
+
+            <div>
+                @foreach (var subTask in ToDoItem.SubTasks)
+                {
+                    <div class="mb-3">
+                        <InputText @bind-Value="subTask.Title" class="form-control" placeholder="Subtask title" />
+                        <label>
+                            <input type="checkbox" @bind="subTask.IsCompleted" />
+                            Completed
+                        </label>
+                    </div>
+                }
+            </div>
+
+            <button type="submit" class="btn btn-primary">Create</button>
+        </EditForm>
+    </div>
+</div>
+
+<div>
+    <a href="/todoitems">Back to List</a>
+</div>
+
+@code {
+    [SupplyParameterFromForm]
+    private ToDoItem ToDoItem { get; set; } = new();
+
+    private void AddSubTask()
+    {
+        ToDoItem.SubTasks.Add(new ToDoItem { IsCompleted = false });
+    }
+
+    private async Task AddToDoItem()
+    {
+        using var context = DbFactory.CreateDbContext();
+
+        // تنظیم `ParentId` برای زیرمجموعه‌ها
+        foreach (var subTask in ToDoItem.SubTasks)
+        {
+            subTask.ParentId = ToDoItem.Id;
+        }
+
+        context.ToDoItems.Add(ToDoItem);
+        await context.SaveChangesAsync();
+        NavigationManager.NavigateTo("/todoitems");
+    }
+}

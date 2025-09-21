@@ -1,0 +1,121 @@
+﻿@page "/todoitems"
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.QuickGrid
+@using BlazorAppTOdo.Data
+@implements IAsyncDisposable
+@inject IDbContextFactory<BlazorAppTOdo.Data.MyAppDbContext> DbFactory
+@rendermode InteractiveServer
+
+<PageTitle>Index</PageTitle>
+
+<h1>Index</h1>
+
+<p>
+    <a href="todoitems/create">Create New</a>
+</p>
+
+<div>
+    <button class="@GetButtonClass(FilterType.All)" @onclick="() => SetFilter(FilterType.All)">All</button>
+    <button class="@GetButtonClass(FilterType.Completed)" @onclick="() => SetFilter(FilterType.Completed)">Completed</button>
+    <button class="@GetButtonClass(FilterType.NotCompleted)" @onclick="() => SetFilter(FilterType.NotCompleted)">Not Completed</button>
+</div>
+
+<QuickGrid Class="table" Items="filteredToDoItems" TGridItem="ToDoItem">
+    <PropertyColumn Property="todoitem => todoitem.Title" />
+
+    <TemplateColumn Context="todoitem" Title="Completed">
+        <input type="checkbox" checked="@todoitem.IsCompleted" @onchange="() => ToggleCompletion(todoitem)" />
+    </TemplateColumn>
+
+    <TemplateColumn Context="todoitem" Title="Subtasks">
+        @if (todoitem.SubTasks != null && todoitem.SubTasks.Any())
+        {
+            <ul>
+                @foreach (var subTask in todoitem.SubTasks)
+                {
+                    <li>
+                        <input type="checkbox" checked="@subTask.IsCompleted" @onchange="() => ToggleCompletion(subTask)" />
+                        @subTask.Title - @(subTask.IsCompleted ? "✅ Done" : "❌ Not Done")
+                    </li>
+                }
+            </ul>
+        }
+        else
+        {
+            <span>No Subtasks</span>
+        }
+    </TemplateColumn>
+
+    <TemplateColumn Context="todoitem">
+        <a href="@($"todoitems/edit?id={todoitem.Id}")">Edit</a> |
+        <a href="@($"todoitems/details?id={todoitem.Id}")">Details</a> |
+        <a href="@($"todoitems/delete?id={todoitem.Id}")">Delete</a>
+    </TemplateColumn>
+</QuickGrid>
+
+@code {
+    private MyAppDbContext context = default!;
+    private List<ToDoItem> allToDoItems = new();
+    private IQueryable<ToDoItem> filteredToDoItems = Enumerable.Empty<ToDoItem>().AsQueryable();
+
+    private FilterType currentFilter = FilterType.All;
+
+    protected override void OnInitialized()
+    {
+        context = DbFactory.CreateDbContext();
+        LoadToDoItems();
+    }
+
+    private void LoadToDoItems()
+    {
+        allToDoItems = context.ToDoItems.Include(t => t.SubTasks).ToList();
+        ApplyFilter();
+    }
+
+    private void SetFilter(FilterType filter)
+    {
+        currentFilter = filter;
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        filteredToDoItems = currentFilter switch
+        {
+            FilterType.All => allToDoItems.AsQueryable(),
+            FilterType.Completed => allToDoItems.Where(item => item.IsCompleted).AsQueryable(),
+            FilterType.NotCompleted => allToDoItems.Where(item => !item.IsCompleted).AsQueryable(),
+            _ => allToDoItems.AsQueryable()
+        };
+
+        StateHasChanged();
+    }
+
+    private async Task ToggleCompletion(ToDoItem item)
+    {
+        item.IsCompleted = !item.IsCompleted;
+        context.ToDoItems.Update(item);
+        await context.SaveChangesAsync();
+        ApplyFilter();
+    }
+
+    public async ValueTask DisposeAsync() => await context.DisposeAsync();
+
+    private string GetButtonClass(FilterType filterType)
+    {
+        return filterType switch
+        {
+            FilterType.NotCompleted when filterType == currentFilter => "btn btn-danger",
+            FilterType.Completed when filterType == currentFilter => "btn btn-success",
+            FilterType.All when filterType == currentFilter => "btn btn-primary",
+            _ => "btn btn-secondary"
+        };
+    }
+
+    private enum FilterType
+    {
+        All,
+        Completed,
+        NotCompleted
+    }
+}
